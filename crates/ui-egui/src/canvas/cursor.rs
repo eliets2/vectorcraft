@@ -72,3 +72,28 @@ pub(super) fn only_view_differs(a: &CacheKey, b: &CacheKey) -> bool {
     a.pixel.is_some() == b.pixel.is_some()
         && *a == CacheKey { zoom: a.zoom, cx: a.cx, cy: a.cy, w: a.w, h: a.h, ppp: a.ppp, rot: a.rot, pixel: a.pixel, ..b.clone() }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(width: f32, zoom: f64) -> ViewKey {
+        ViewKey::of(&CanvasView::new(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0)), Point::new(100.0, 100.0), zoom))
+    }
+
+    /// A canvas rect change alone (a floating panel opening or undocking) does not move the
+    /// view under a resting pointer, so it does not hold back the hit test: repeated rect
+    /// changes keep returning no wait, while a zoom change still does.
+    #[test]
+    fn rect_only_change_does_not_delay_hit_test() {
+        let mut moved = None;
+        assert_eq!(hover_wait(&mut moved, key(400.0, 2.0), 0.0), None, "the first view is still");
+        for (width, at) in [(360.0, 0.05), (320.0, 0.10), (280.0, 0.15), (240.0, 0.20)] {
+            assert_eq!(hover_wait(&mut moved, key(width, 2.0), at), None, "a rect-only change {width} wide at {at}s is still");
+        }
+        let zoomed = key(240.0, 4.0);
+        assert_eq!(hover_wait(&mut moved, zoomed, 0.25), Some(HOVER_STILL_SECS), "a zoom change waits");
+        assert!(hover_wait(&mut moved, zoomed, 0.30).is_some(), "and keeps waiting while the zoom is fresh");
+        assert_eq!(hover_wait(&mut moved, zoomed, 0.45), None, "until the zoom has been still for HOVER_STILL_SECS");
+    }
+}
