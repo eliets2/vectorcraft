@@ -155,3 +155,15 @@ fn the_fonts_setting_chooses_how_type_is_sent() {
         assert_eq!(v["warnings"].to_string().contains("PDF print embeds subsets"), noted, "{f}: {v}");
     }
 }
+
+#[test]
+fn fine_stroke_width_is_preserved_in_postscript_output() {
+    let mut s = session(1);
+    // A default print job writes a flatness and the stroke's own sub-point weight.
+    for (weight, written) in [(0.1, "0.1 w"), (0.001, "0.001 w")] {
+        s.execute("stroke.set", &json!({"weight": weight})).unwrap();
+        let (ps, _) = print_ps(&mut s, json!({}));
+        assert!(ps.contains(written), "{weight}: {ps}");
+        assert!(ps.contains(" setflat"), "{weight}: {ps}");
+    }
+}
